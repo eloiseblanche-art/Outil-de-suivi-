@@ -552,6 +552,37 @@ details.rv-sus summary{cursor:pointer;font-size:.8rem;color:var(--ink-2)}
 .jsec.on select{color:var(--sfg);border:1px solid var(--sfg)}
 .jsec .empty{margin:0;font-size:.8rem;color:var(--ink-3)}
 .jsec .jit{background:var(--mbg,#fff)}
+/* bascule Jour / Semaine */
+.jview{display:flex;justify-content:center}
+.jview .seg2{display:inline-flex;background:var(--surface-2);border-radius:999px;padding:3px}
+.jview button{border:0;background:transparent;border-radius:999px;padding:6px 16px;font:700 .85rem var(--font-b);color:var(--ink-2);cursor:pointer}
+.jview button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgb(42 44 63 / .12)}
+/* vue semaine : 7 jours en colonnes, une ligne par partie de journée (défile de côté sur téléphone) */
+.wkg{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-inline:-4px;padding:0 4px 4px}
+.wkg-in{display:grid;grid-template-columns:64px repeat(7,minmax(112px,1fr));gap:4px;min-width:max-content}
+@media (min-width:900px){.wkg-in{min-width:0}}
+.wkh{border:0;border-radius:10px;padding:6px 2px;background:var(--surface-2);font:700 .74rem var(--font-b);color:var(--ink-2);cursor:pointer;display:grid;justify-items:center;gap:1px;position:sticky;top:0}
+.wkh b{font:500 1rem var(--font-m);color:var(--ink)}
+.wkh.today{outline:2px solid var(--accent)}
+.wkl{font:700 .78rem var(--font-b);color:var(--ink-2);padding:8px 2px;position:sticky;left:0;background:var(--surface);z-index:1}
+.wkl small{display:block;font:500 .64rem var(--font-m);color:var(--ink-3)}
+.wkc{border-radius:10px;padding:5px;background:var(--surface-2);display:grid;gap:4px;align-content:start;min-height:74px;border-top:3px solid var(--line);min-width:0}
+.wkc.on{background:color-mix(in srgb,var(--sbg) 60%,#fff);border-top-color:var(--sfg)}
+.wkc.nh{min-height:0;border-top-color:transparent}
+.wkc select{padding:3px 6px;border-radius:999px;font-weight:700;font-size:.74rem;background:#fff;color:var(--ink-3);border:1px dashed var(--ink-3);width:100%}
+.wkc.on select{color:var(--sfg);border:1px solid var(--sfg)}
+.wit{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px;align-items:start;font-size:.74rem;line-height:1.25;padding:4px 5px;border-radius:7px;background:var(--mbg,#fff);border-left:3px solid var(--mfg,var(--ink-3));font-weight:400;color:var(--ink);cursor:pointer}
+.wit input{width:14px;height:14px;margin:1px 0 0;accent-color:var(--mfg,var(--accent))}
+.wit .h{display:block;font:500 .66rem var(--font-m);color:var(--ink-2)}
+.wit span{overflow-wrap:anywhere}
+.wit.done{opacity:.55}.wit.done .tx{text-decoration:line-through}
+.wit.kh{font-weight:700;cursor:default;grid-template-columns:1fr}
+.wkg.narrow .wkg-in{grid-template-columns:42px repeat(3,minmax(0,1fr));min-width:0}
+.wkg.narrow .wkh{position:static;align-content:center}
+.wkg.narrow .wkl.top{text-align:center;padding:2px;position:static}
+.wkg.narrow .wkc{min-height:62px}
+.wkg.narrow .wkc.wide{grid-column:2/-1}
+.wkg.narrow .wkc select{font-size:.72rem!important;padding:3px 4px}
 /* ---- Annales : 12 cases par matière (2020 S1 → 2025 S2) ---- */
 .an-mat{display:grid;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
 .an-mat:first-child{border-top:0;padding-top:0}
@@ -1542,22 +1573,64 @@ let jDay=null;
 /* Matière de chaque partie de journée, choisie à la main : collection « creneaux », un document par jour (id = date) {matin, aprem, soir}. */
 let CRN={};
 const JSEG=[["matin","Matin",0,720,"avant 12 h"],["aprem","Après-midi",720,1080,"12 h – 18 h"],["soir","Soir",1080,1e9,"après 18 h"]];
-async function setCrn(key,val){const cur={...(CRN[jDay]||{})};delete cur.id;cur[key]=val;CRN[jDay]=cur;renderJour(true);
-  if(!db){toast("Données indisponibles ici");return}try{await db.doc("creneaux/"+jDay).set(cur)}catch(e){toast("Pas enregistré : "+(e.code||"erreur"))}}
+async function setCrn(key,val,date){date=date||jDay;const cur={...(CRN[date]||{})};delete cur.id;cur[key]=val;CRN[date]=cur;renderJour(true);
+  if(!db){toast("Données indisponibles ici");return}try{await db.doc("creneaux/"+date).set(cur)}catch(e){toast("Pas enregistré : "+(e.code||"erreur"))}}
 const DJL=["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"],DJC=["L","M","M","J","V","S","D"];
 const isOpt=t=>!!t.opt||/^⭐/.test(t.texte||"");
 let jEdit=null;
-function renderJour(force){
+/* Vue du Planning : « jour » (liste détaillée) ou « semaine » (les 7 jours d'un coup). Souvenir propre à cet appareil. */
+let jView="jour";try{jView=localStorage.getItem("jView")||"jour"}catch(e){}
+const jViewHtml=()=>`<div class="jview"><span class="seg2" role="group" aria-label="Affichage"><button type="button" data-jv="jour" aria-pressed="${jView==="jour"}">Jour</button><button type="button" data-jv="semaine" aria-pressed="${jView==="semaine"}">Semaine</button></span></div>`;
+function wireJView(root){root.querySelectorAll("[data-jv]").forEach(b=>b.onclick=()=>{jView=b.dataset.jv;jEdit=null;try{localStorage.setItem("jView",jView)}catch(e){}renderJour(true)})}
+function renderSemaine(root){
+  const td=today(),mon=mondayOf(new Date(jDay+"T12:00:00")),days=[...Array(7)].map((_,i)=>iso(addDays(mon,i))),sun=days[6];
+  const mats=[...M].sort((a,b)=>(a.ordre||0)-(b.ordre||0));
+  const itemsOf=di=>[...T.filter(t=>t.date===di).map(t=>({t,m:toMin(t.heure)})),...K.filter(k=>k.date===di).map(k=>({k,m:toMin(khStart(k))}))].sort((a,b)=>a.m-b.m);
+  const all=Object.fromEntries(days.map(di=>[di,itemsOf(di)]));
+  const itH=({t,k})=>k?`<div class="wit kh" style="${mvars(k.matiere)}"><span><span class="h">${khStart(k)}</span>${esc(khNom(k))}</span></div>`
+    :`<label class="wit ${t.fait?"done":""}" style="${mvars(t.matiere)}"><input type="checkbox" data-tf="${esc(t.id)}" ${t.fait?"checked":""} aria-label="Fait"><span>${t.heure?`<span class="h">${esc(t.heure)}${t.fin?"–"+esc(t.fin):""}</span>`:""}<span class="tx">${esc(t.texte)}</span></span></label>`;
+  const m1=new Date(days[0]+"T12:00:00"),m7=new Date(sun+"T12:00:00"),mo=x=>x.toLocaleDateString("fr-FR",{month:"long"});
+  const title=`Semaine du ${m1.getDate()}${m1.getMonth()!==m7.getMonth()?" "+mo(m1):""} au ${m7.getDate()} ${mo(m7)}`;
+  const hasNoH=days.some(di=>all[di].some(i=>i.m<0));
+  const dayB=(di,i)=>`<button type="button" class="wkh ${di===td?"today":""}" data-jgo="${di}" aria-label="Voir le ${DJL[(i+1)%7]} ${fmt(di)} en détail">${DJC[i]}<b>${+di.slice(8)}</b></button>`;
+  const cell=(di,[key,lab,a,b])=>{const mid=(CRN[di]||{})[key]||"",c=MCOL[mid]||(mid?["#ece9fb","#7c6fd6"]:null);
+    return `<div class="wkc ${mid?"on":""}" style="${c?`--sbg:${c[0]};--sfg:${c[1]}`:""}"><select data-crn="${key}" data-cd="${di}" aria-label="Matière du ${lab.toLowerCase()}, ${DJL[new Date(di+"T12:00:00").getDay()]} ${fmt(di)}"><option value="">Matière…</option>${mats.map(m=>`<option value="${esc(m.id)}" ${m.id===mid?"selected":""}>${esc(shortNom(m))}</option>`).join("")}</select>${all[di].filter(i=>i.m>=a&&i.m<b).map(itH).join("")}</div>`};
+  const noH=di=>all[di].filter(i=>i.m<0).map(itH).join("");
+  /* écran large : jours en colonnes ; téléphone : un jour par ligne, matin / après-midi / soir côte à côte */
+  const narrow=matchMedia("(max-width:700px)").matches;let g;
+  if(narrow){g=`<span></span>`+JSEG.map(([k,lab,a,b,hint])=>`<span class="wkl top">${lab}</span>`).join("")+days.map((di,i)=>dayB(di,i)+JSEG.map(sg=>cell(di,sg)).join("")+(noH(di)?`<div class="wkc nh wide">${noH(di)}</div>`:"")).join("")}
+  else{g=`<span></span>`+days.map(dayB).join("");
+    if(hasNoH)g+=`<span class="wkl">Sans heure</span>`+days.map(di=>`<div class="wkc nh">${noH(di)}</div>`).join("");
+    JSEG.forEach(sg=>{g+=`<span class="wkl">${sg[1]}<small>${sg[4]}</small></span>`+days.map(di=>cell(di,sg)).join("")})}
+  const ts=days.flatMap(di=>T.filter(t=>t.date===di&&!isOpt(t))),nd=ts.filter(t=>t.fait).length;
+  root.innerHTML=`<div class="panel">
+    ${jViewHtml()}
+    <div class="jnav"><button class="btn icon" type="button" data-jmv="-7" aria-label="Semaine précédente">‹</button><h2 style="text-transform:none">${title}</h2>${td<days[0]||td>sun?`<button class="btn sm" type="button" id="jToday">Cette semaine</button>`:""}<button class="btn icon" type="button" data-jmv="7" aria-label="Semaine suivante">›</button></div>
+    ${ts.length?`<div class="bar-top"><span class="small muted">${nd} / ${ts.length} packs faits cette semaine</span><span class="prog ok" style="flex:1;max-width:220px"><i style="width:${Math.round(nd/ts.length*100)}%"></i></span></div>`:""}
+    <div class="wkg ${narrow?"narrow":""}"><div class="wkg-in">${g}</div></div>
+    <p class="hint">Touche un jour pour le voir en détail et y ajouter une tâche.</p>
+  </div>`;
+  wireJView(root);
+  root.querySelectorAll("[data-tf]").forEach(c=>c.onchange=()=>setTask(c.dataset.tf,{fait:c.checked}));
+  root.querySelectorAll("[data-crn]").forEach(sl=>sl.onchange=()=>setCrn(sl.dataset.crn,sl.value,sl.dataset.cd));
+  root.querySelectorAll("[data-jgo]").forEach(b=>b.onclick=()=>{jDay=b.dataset.jgo;jView="jour";try{localStorage.setItem("jView",jView)}catch(e){}renderJour(true)});
+  root.querySelectorAll("[data-jmv]").forEach(b=>b.onclick=()=>{jDay=iso(addDays(new Date(jDay+"T12:00:00"),+b.dataset.jmv));renderJour(true)});
+  if($("#jToday"))$("#jToday").onclick=()=>{jDay=td;renderJour(true)};
+}
+let jNarrow=null;window.addEventListener("resize",()=>{const n=matchMedia("(max-width:700px)").matches;if(jView==="semaine"&&n!==jNarrow){jNarrow=n;renderJour(true)}});
+function renderJour(force){jNarrow=matchMedia("(max-width:700px)").matches;
   const root=$("#jourRoot");if(!root)return;if(jEdit&&root.contains(document.activeElement)&&!force)return;const td=today();
   /* ce qui est en train d'être tapé dans « Ajouter une tâche » survit au rafraîchissement de la liste */
   const af=root.querySelector("form.jadd"),ae=document.activeElement,keepA=af?{v:Object.fromEntries([...af.elements].filter(e=>e.name).map(e=>[e.name,e.value])),f:af.contains(ae)?ae.name:null}:null;
   if(!jDay){const first=T.filter(t=>t.date>=td).map(t=>t.date).sort()[0];jDay=T.some(t=>t.date===td)?td:(first||td)}
+  if(jView==="semaine"){if(root.contains(document.activeElement)&&document.activeElement.tagName==="SELECT"&&!force)return;renderSemaine(root);return}
   const d=new Date(jDay+"T12:00:00"),mon=mondayOf(d);
   const its=[...T.filter(t=>t.date===jDay).map(t=>({t,m:toMin(t.heure)})),...K.filter(k=>k.date===jDay).map(k=>({k,m:toMin(khStart(k))}))].sort((a,b)=>a.m-b.m);
   const tasks=T.filter(t=>t.date===jDay&&!isOpt(t)),nd=tasks.filter(t=>t.fait).length;
   const week=[...Array(7)].map((_,i)=>{const di=iso(addDays(mon,i)),ts=T.filter(t=>t.date===di&&!isOpt(t)),dn=ts.filter(t=>t.fait).length;
     return `<button type="button" class="jday ${di===td?"today":""}" data-jd="${di}" aria-pressed="${di===jDay}" aria-label="${DJL[(i+1)%7]} ${fmt(di)}">${DJC[i]}<b>${+di.slice(8)}</b><span class="pg"><i style="width:${ts.length?Math.round(dn/ts.length*100):0}%"></i></span></button>`}).join("");
   root.innerHTML=`<div class="panel">
+    ${jViewHtml()}
     <div class="jnav"><button class="btn icon" type="button" data-jmv="-7" aria-label="Semaine précédente">‹</button><h2>${jDay===td?"Aujourd'hui · ":""}${DJL[d.getDay()]} ${d.getDate()} ${d.toLocaleDateString("fr-FR",{month:"long"})}</h2>${jDay!==td?`<button class="btn sm" type="button" id="jToday">Aujourd'hui</button>`:""}<button class="btn icon" type="button" data-jmv="7" aria-label="Semaine suivante">›</button></div>
     <div class="jweek">${week}</div>
     ${tasks.length?`<div class="bar-top"><span class="small muted">${nd} / ${tasks.length} packs faits</span><span class="prog ok" style="flex:1;max-width:220px"><i style="width:${Math.round(nd/tasks.length*100)}%"></i></span></div>`:""}
@@ -1584,6 +1657,7 @@ function renderJour(force){
   root.querySelectorAll("[data-jdel]").forEach(b=>b.onclick=()=>armDel(b,"Suppr. ?",()=>delTask(b.dataset.jdel)));
   root.querySelectorAll("[data-tf]").forEach(c=>c.onchange=()=>setTask(c.dataset.tf,{fait:c.checked}));
   root.querySelectorAll("[data-crn]").forEach(sl=>sl.onchange=()=>setCrn(sl.dataset.crn,sl.value));
+  wireJView(root);
   root.querySelectorAll("[data-jd]").forEach(b=>b.onclick=()=>{jDay=b.dataset.jd;jEdit=null;renderJour()});
   root.querySelectorAll("[data-jed]").forEach(b=>b.onclick=()=>{jEdit=b.dataset.jed;renderJour(true);const i=root.querySelector("form.jedf input");if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}});
   root.querySelectorAll("form.jedf").forEach(f=>{const save=()=>{if(jEdit!==f.dataset.jsave)return;const v=f.elements.t.value.trim(),t=T.find(x=>x.id===f.dataset.jsave);jEdit=null;if(v&&t&&v!==t.texte)setTask(t.id,{texte:v});else renderJour()};
