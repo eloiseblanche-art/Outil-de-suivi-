@@ -599,6 +599,42 @@ details.rv-sus summary{cursor:pointer;font-size:.8rem;color:var(--ink-2)}
 #anmodal .an-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media (max-width:420px){.an-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
+/* ---- Cours en tableau (façon tableur) ---- */
+.cview{margin-left:auto;display:inline-flex;background:#fff;border-radius:999px;padding:3px;box-shadow:0 1px 2px rgb(42 44 63 / .06)}
+.cview button{border:0;background:transparent;border-radius:999px;padding:4px 13px;font:700 .82rem var(--font-b);color:var(--ink-2);cursor:pointer}
+.cview button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.ctab-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,540px),1fr));align-items:start}
+.ctab{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgb(42 44 63 / .05),0 6px 20px rgb(42 44 63 / .05);display:grid}
+.ctab-hd{background:var(--mbg,#f0d9e3);border-bottom:2px solid var(--mfg,#2a2c3f);text-align:center;font:700 .95rem var(--font-b);color:color-mix(in srgb,var(--mfg) 75%,#000);padding:6px 10px;display:flex;justify-content:center;gap:10px;align-items:baseline;flex-wrap:wrap}
+.ctab-hd span{font-weight:400;font-size:.75rem;color:var(--ink-2)}
+.ctab-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ctab table{border-collapse:collapse;width:100%;font-size:.8rem;min-width:520px}
+.ctab th,.ctab td{border:1px solid #dcdce4;padding:0;text-align:center;vertical-align:middle;height:30px}
+.ctab thead th{background:#f6f6fa;font:700 .68rem var(--font-b);text-transform:none;letter-spacing:0;color:var(--ink-2);padding:4px 2px}
+.ctab .cname{text-align:left;min-width:150px;max-width:240px;border-right:2px solid #2a2c3f;font-weight:700;font-size:.78rem;padding:3px 4px;background:#fff;position:sticky;left:0;z-index:1}
+.ctab thead .cname{background:#f6f6fa}
+.ctab tbody .cname{display:table-cell}
+.ctab th.cname,.ctab th.cn{text-transform:none;letter-spacing:0;color:var(--ink)}
+.ctab thead th.cname,.ctab thead th.cn{color:var(--ink-2)}
+.ctab .cname span{overflow-wrap:anywhere}
+.ctab .cname .star{font-size:.85rem;padding:0 3px 0 0;vertical-align:-1px}
+.ctab .ced{border:0;background:transparent;color:var(--ink-3);cursor:pointer;font-size:.75rem;padding:0 2px;float:right}
+.ctab .cn{width:30px;color:var(--ink-2)}
+.ctab .cd{width:52px;border-right:2px solid #2a2c3f;font-family:var(--font-m);font-size:.72rem;color:var(--ink-2)}
+.ctab td:has(.ccell){width:62px}
+.ccell{display:grid;place-items:center;width:100%;height:100%;min-height:30px;border:0;background:transparent;font:500 .72rem var(--font-m);color:var(--ink);cursor:pointer;padding:2px;line-height:1.1}
+.ccell small{font-size:.6rem;opacity:.8}
+.ccell.ok{background:color-mix(in srgb,var(--mfg,#7c6fd6) 22%,#fff)}
+.ccell.d1{background:#3f9e62;color:#fff}.ccell.d2{background:#8cc56a}.ccell.d3{background:#ffe14d}.ccell.d4{background:#f6a04d}.ccell.d5{background:#e0565e;color:#fff}
+.ccell.todo{color:var(--ink-3);font:600 .62rem var(--font-b)}
+.ccell.todo.due{background:var(--due-soft);color:var(--due)}
+.ccell.todo.late{background:var(--late-soft);color:var(--late)}
+.ccell.add{font-size:.9rem;color:var(--ink-3)}
+.ccell.anki.on{background:#6b1f4a;color:#fff}
+.ctab .addc{margin:8px}
+.ctab-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.74rem;color:var(--ink-2);align-items:center;grid-column:1/-1}
+.ctab-leg i{display:inline-block;width:14px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}
+
 /* ---- Téléphone ---- */
 nav.tabs .ti,nav.tabs .tmore{display:none}
 nav.tabs .tmore-list{display:contents}
@@ -1008,10 +1044,30 @@ function saveCount(mid,k,raw,now){
 }
 
 /* COURS */
+/* Vue « Tableau » des cours, façon tableur : une ligne par cours, une case par passage (date), colorée selon le ressenti. */
+let cView="liste";try{cView=localStorage.getItem("cView")||"liste"}catch(e){}
+function tabMat(m,cs){
+  const nx=Math.max(0,...cs.map(c=>(c.extra||[]).length)),np=3+nx+(cs.some(c=>c.p3)?1:0),cols=Math.max(4,np);
+  const cell=(c,k,s)=>{
+    if(k<3){const p="p"+(k+1),r=(c.r||{})[p]||{},pc=pct(r);
+      if(c[p])return `<td><button type="button" class="ccell ${r.diff?"d"+r.diff:"ok"}" data-id="${esc(c.id)}" data-p="${p}" title="${p.toUpperCase()} le ${fmt(c[p])}${pc!=null?" · QCM "+pc+" %":""}${r.diff?" · "+DIFF[r.diff]:""}">${fmt(c[p])}${pc!=null?`<small>${pc} %</small>`:""}</button></td>`;
+      const prevOk=k===0||c["p"+k];
+      return `<td><button type="button" class="ccell todo ${prevOk?s[p]||"":""}" data-id="${esc(c.id)}" data-p="${p}" title="${p.toUpperCase()} à faire" aria-label="${p.toUpperCase()} à faire">${prevOk&&s[p]?(s[p]==="late"?"en retard":"à faire"):""}</button></td>`}
+    const ex=c.extra||[],i=k-3;
+    if(ex[i]){const e=ex[i],pc=pct(e);return `<td><button type="button" class="ccell ${e.diff?"d"+e.diff:"ok"}" data-id="${esc(c.id)}" data-p="x${i}" title="P${k+1} le ${fmt(e.date)}">${fmt(e.date)}${pc!=null?`<small>${pc} %</small>`:""}</button></td>`}
+    if(i===ex.length&&c.p3)return `<td><button type="button" class="ccell todo add" data-id="${esc(c.id)}" data-p="xnew" title="Ajouter un passage" aria-label="Ajouter un passage">+</button></td>`;
+    return `<td></td>`};
+  const rows=cs.map((c,n)=>{const s=status(c);return `<tr><th scope="row" class="cname"><button type="button" class="star ${c.difficile?"on":""}" data-star="${esc(c.id)}" aria-label="Marquer difficile" aria-pressed="${!!c.difficile}">★</button><span>${esc(c.titre)}</span><button type="button" class="ced" data-edit="${esc(c.id)}" aria-label="Modifier">✎</button></th><td class="cn">${n+1}</td><td class="cd">${c.donne?fmt(c.donne):""}</td>${[...Array(cols)].map((_,k)=>cell(c,k,s)).join("")}${m.mode!=="qcm"?`<td><button type="button" class="ccell anki ${c.anki?"on":""}" data-id="${esc(c.id)}" data-p="anki" aria-pressed="${!!c.anki}">${c.anki?"✓":""}</button></td>`:""}</tr>`}).join("");
+  return `<div class="ctab" style="${mvars(m.id)}"><div class="ctab-hd">${esc(m.nom)}<span>${matCount(m).eu} / ${matCount(m).nb} cours eus</span></div>
+    <div class="ctab-scroll"><table><thead><tr><th class="cname">Cours</th><th class="cn">N°</th><th class="cd">Cours le</th>${[...Array(cols)].map((_,k)=>`<th>P${k+1}</th>`).join("")}${m.mode!=="qcm"?"<th>Anki</th>":""}</tr></thead>
+    <tbody>${rows||`<tr><td colspan="${cols+4}" class="muted small" style="text-align:center;padding:14px">Aucun cours pour l'instant.</td></tr>`}</tbody></table></div>
+    ${filt==="all"||filt===m.id?`<form class="addc" data-add="${esc(m.id)}"><input type="text" name="t" placeholder="+ Ajouter un cours en ${esc(shortNom(m))}" aria-label="Nouveau cours en ${esc(m.nom)}" autocomplete="off"><button class="btn sm primary" type="submit">Ajouter</button></form>`:""}</div>`}
 function renderCours(){
   const mats=[...M].sort((a,b)=>(a.ordre||0)-(b.ordre||0));
-  $("#matChips").innerHTML=`<button class="chip" data-f="all" aria-pressed="${filt==="all"}">Tous les cours</button><button class="chip" data-f="late" aria-pressed="${filt==="late"}">En retard</button><button class="chip" data-f="star" aria-pressed="${filt==="star"}">★ Difficiles</button>`;
+  $("#matChips").innerHTML=`<button class="chip" data-f="all" aria-pressed="${filt==="all"}">Tous les cours</button><button class="chip" data-f="late" aria-pressed="${filt==="late"}">En retard</button><button class="chip" data-f="star" aria-pressed="${filt==="star"}">★ Difficiles</button><span class="cview" role="group" aria-label="Affichage des cours"><button type="button" data-cv="liste" aria-pressed="${cView==="liste"}">Liste</button><button type="button" data-cv="tableau" aria-pressed="${cView==="tableau"}">Tableau</button></span>`;
   $("#matChips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{filt=b.dataset.f;renderCours();renderPies()});
+  $("#matChips").querySelectorAll("[data-cv]").forEach(b=>b.onclick=()=>{cView=b.dataset.cv;try{localStorage.setItem("cView",cView)}catch(e){}renderCours()});
+  if(cView==="tableau")$("#coursList").classList.add("ctab-grid");else $("#coursList").classList.remove("ctab-grid");
   const list=$("#coursList");let html="";
   const ae=document.activeElement,keepM=ae&&ae.closest&&ae.closest("form.addc")?ae.closest("form.addc").dataset.add:null,keepV=keepM?ae.value:"";
   for(const m of mats){
@@ -1023,11 +1079,13 @@ function renderCours(){
     if((filt==="late"||filt==="star")&&!cs.length)continue;
     const mc=MCOL[m.id]||["#eee","#7c6fd6"];
     const n3=C.filter(c=>c.matiere===m.id&&c.p3).length,n2=C.filter(c=>c.matiere===m.id&&c.p2&&!c.p3).length,n1=C.filter(c=>c.matiere===m.id&&c.p1&&!c.p2).length,tot=Math.max(all,1);
+    if(cView==="tableau"){html+=tabMat(m,cs);continue}
     html+=`<div class="panel mat" style="${mvars(m.id)}"><div class="mat-head"><h3>${esc(m.nom)} <span class="muted small">· coef ${esc(m.coef??"?")}</span></h3><span class="small muted num">${matCount(m).eu} / ${matCount(m).nb} cours eus</span></div>
      <div class="rows">${cs.map(c=>{const s=status(c);return `<div class="row"><div class="t"><button class="star ${c.difficile?"on":""}" data-star="${esc(c.id)}" aria-label="Marquer difficile" aria-pressed="${!!c.difficile}">★</button><span>${esc(c.titre)}${c.note?` <span class="small muted">· ${esc(c.note)}</span>`:""}${qline(c)}</span></div>
        <div class="passes">${["p1","p2","p3"].map(p=>{const r=(c.r||{})[p]||{};const pc=pct(r);return `<button class="pass ${c[p]?(r.diff?"d"+r.diff:"on"):s[p]||""}" data-id="${esc(c.id)}" data-p="${p}" title="${c[p]?"Fait le "+fmt(c[p])+(pc!=null?" · QCM "+pc+" %":"")+(r.diff?" · "+DIFF[r.diff]:""):p.toUpperCase()+" à faire"}">${c[p]?fmt(c[p]):p.toUpperCase()}${c[p]&&pc!=null?`<small>${pc} %</small>`:""}</button>`}).join("")}${(c.extra||[]).map((e,i)=>{const pc=pct(e);return `<button class="pass ${e.diff?"d"+e.diff:"on"}" data-id="${esc(c.id)}" data-p="x${i}" title="P${i+4} · ${fmt(e.date)}">${fmt(e.date)}${pc!=null?`<small>${pc} %</small>`:""}</button>`}).join("")}${c.p3?`<button class="pass" data-id="${esc(c.id)}" data-p="xnew" title="Ajouter un passage" aria-label="Ajouter un passage">+</button>`:""}${m.mode!=="qcm"?`<button class="pass ${c.anki?"on":""}" data-id="${esc(c.id)}" data-p="anki">Anki</button>`:""}${c.poly?`<button class="pass poly" type="button" data-poly="${esc(c.id)}" title="Ouvrir le polycopié" aria-label="Ouvrir le polycopié">📄</button>`:c.lien?`<a class="pass poly" href="${esc(c.lien)}" target="_blank" rel="noopener" title="Ouvrir le polycopié" aria-label="Ouvrir le polycopié">📄</a>`:""}<button class="pass" data-edit="${esc(c.id)}" aria-label="Modifier">✎</button></div></div>`}).join("")}</div>
      ${filt==="all"||filt===m.id?`<form class="addc" data-add="${esc(m.id)}"><input type="text" name="t" placeholder="+ Ajouter un cours en ${esc(shortNom(m))}" aria-label="Nouveau cours en ${esc(m.nom)}" autocomplete="off"><button class="btn sm primary" type="submit">Ajouter</button></form>`:""}</div>`;
   }
+  if(html&&cView==="tableau")html=`<div class="ctab-leg"><b>Ressenti :</b><span><i style="background:#3f9e62"></i>très facile</span><span><i style="background:#8cc56a"></i>facile</span><span><i style="background:#ffe14d"></i>moyen</span><span><i style="background:#f6a04d"></i>difficile</span><span><i style="background:#e0565e"></i>très difficile</span><span><i style="background:var(--due-soft)"></i>à faire</span><span><i style="background:var(--late-soft)"></i>en retard</span><span><i style="background:#6b1f4a"></i>Anki</span></div>`+html;
   list.innerHTML=html||`<p class="muted">Rien à afficher avec ce filtre.</p>`;
   list.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{const c=C.find(x=>x.id===b.dataset.id);const p=b.dataset.p;if(p==="anki"){setField(c.id,{anki:!c.anki});return}openPass(c.id,p)});
   list.querySelectorAll("[data-star]").forEach(b=>b.onclick=()=>{const c=C.find(x=>x.id===b.dataset.star);setField(c.id,{difficile:!c.difficile})});
